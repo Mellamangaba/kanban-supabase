@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { Avatar } from '@/components/ui/Avatar'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
@@ -23,7 +24,9 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <span className="text-lg font-semibold tracking-tight">Kanban</span>
+        <Link to="/" className="text-lg font-semibold tracking-tight">
+          Kanban
+        </Link>
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">

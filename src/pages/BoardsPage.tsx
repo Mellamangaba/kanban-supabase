@@ -1,77 +1,101 @@
-import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
-import { Avatar } from '@/components/ui/Avatar'
+import { useState } from 'react'
+import { LayoutDashboard, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { ErrorAlert } from '@/components/ui/Alert'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { BoardNameModal } from '@/features/boards/BoardNameModal'
+import { BoardTile } from '@/features/boards/BoardTile'
+import { useBoards } from '@/features/boards/useBoards'
 import { useAuth } from '@/features/auth/useAuth'
-import type { Profile } from '@/types'
+import type { BoardListItem } from '@/types'
 
-// Página temporal de la etapa 3. En la etapa 4 se convierte en la lista de tableros.
-// Lee tu fila de "profiles" para comprobar que el trigger y el RLS funcionan.
 export default function BoardsPage() {
   const { user } = useAuth()
-  const userId = user?.id
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    if (!userId) return
-    let active = true
-
-    supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle()
-      .then(({ data, error: err }) => {
-        if (!active) return
-        if (err) setError(err.message)
-        else setProfile(data)
-        setLoading(false)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [userId])
+  const { boards, loading, error, create, rename, remove } = useBoards()
+  const [createOpen, setCreateOpen] = useState(false)
+  const [renaming, setRenaming] = useState<BoardListItem | null>(null)
+  const [deleting, setDeleting] = useState<BoardListItem | null>(null)
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Mis tableros</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Aquí aparecerán tus tableros (etapa 4).
-        </p>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Mis tableros</h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Tableros tuyos y de otras personas que compartieron contigo.
+          </p>
+        </div>
+        <Button onClick={() => setCreateOpen(true)}>
+          <Plus className="h-4 w-4" aria-hidden />
+          <span className="hidden sm:inline">Nuevo tablero</span>
+          <span className="sm:hidden">Nuevo</span>
+        </Button>
       </div>
 
-      <section className="max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Verificación de la etapa 3
-        </h2>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
 
-        {loading && <p className="mt-3 text-sm text-slate-500">Cargando perfil…</p>}
+      {loading && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-28 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
+          ))}
+        </div>
+      )}
 
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
-            Error al leer tu perfil: {error}
+      {!loading && !error && boards.length === 0 && (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-slate-300 px-6 py-14 text-center dark:border-slate-700">
+          <LayoutDashboard className="h-10 w-10 text-slate-400" aria-hidden />
+          <h2 className="text-lg font-semibold">Aún no tienes tableros</h2>
+          <p className="max-w-sm text-sm text-slate-600 dark:text-slate-400">
+            Crea tu primer tablero para empezar a organizar tareas con tu equipo.
           </p>
-        )}
+          <Button onClick={() => setCreateOpen(true)}>Crear tablero</Button>
+        </div>
+      )}
 
-        {!loading && !error && !profile && (
-          <p className="mt-3 text-sm text-amber-600 dark:text-amber-400">
-            No existe una fila en profiles para tu usuario. Revisa el trigger de la etapa 1.
-          </p>
-        )}
+      {boards.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {boards.map((board) => (
+            <BoardTile
+              key={board.id}
+              board={board}
+              userId={user?.id}
+              onRename={() => setRenaming(board)}
+              onDelete={() => setDeleting(board)}
+            />
+          ))}
+        </div>
+      )}
 
-        {profile && (
-          <div className="mt-3 flex items-center gap-3">
-            <Avatar name={profile.full_name} url={profile.avatar_url} className="h-10 w-10" />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{profile.full_name ?? '(sin nombre)'}</p>
-              <p className="truncate text-sm text-slate-500">{profile.email}</p>
-            </div>
-          </div>
-        )}
-      </section>
+      <BoardNameModal
+        open={createOpen}
+        title="Nuevo tablero"
+        submitLabel="Crear"
+        onClose={() => setCreateOpen(false)}
+        onSubmit={create}
+      />
+
+      <BoardNameModal
+        open={renaming !== null}
+        title="Renombrar tablero"
+        submitLabel="Guardar"
+        initialName={renaming?.name}
+        onClose={() => setRenaming(null)}
+        onSubmit={(name) => (renaming ? rename(renaming.id, name) : Promise.resolve())}
+      />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Eliminar tablero"
+        description={
+          <>
+            Se eliminará <strong>{deleting?.name}</strong> con todas sus columnas, tarjetas y etiquetas.
+            Esta acción no se puede deshacer.
+          </>
+        }
+        onClose={() => setDeleting(null)}
+        onConfirm={() => (deleting ? remove(deleting.id) : Promise.resolve())}
+      />
     </div>
   )
 }
